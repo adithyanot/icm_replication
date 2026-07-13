@@ -1,0 +1,470 @@
+---
+title: "A reappraisal of dependency length minimization as a linguistic universal"
+date: "08/03/2021"
+output:
+  pdf_document: default
+  html_document:
+    df_print: paged
+---
+
+```{r include=FALSE}
+library(lme4)
+library(ggplot2)
+library(dplyr)
+```
+
+\section{Test the Intervener Complexity Minimization (ICM) Hypothesis}
+
+\subsection{Null hypothesis}
+
+Intervener complexity grows at the same rate in real language trees and baseline trees with respect to sentence length.
+
+\subsection{ICM hypothesis}
+
+Intervener complexity grows slower in real language trees compared to random baseline trees with respect to sentence length.
+
+\subsection{Model}
+
+Let, $IC_{ij}$ be the (average) intervener complexity for sentence $i$ in language $j$. $R_{ij}$ be the dummy variable encoding whether the sentence is from real language or random baseline, $S_{ij}$ be the $i^{th}$ sentence of language $j$. $u_{0j}$, $u_{1j}$, $u_{2j}$, and $u_{3j}$ are random intercept and slope adjustments for language $j$. $\beta_0$, $\beta_1$, $\beta_2$ and $\beta_3$ are the parameters associated with intercept, effect of sentence length, effect of real/random variable and interaction effect respectively. 
+
+
+\begin{equation}
+\label{eq:reg1}
+IC_{ij} = (\beta_0 + u_{0j}) + (\beta_1 + u_{1j}) S_{ij} + (\beta_2 + u_{2j}) R_{ij} + (\beta_3 + u_{3j}) S_{ij} * R_{ij}
+\end{equation}
+
+We check the estimate of interaction coefficient to $\beta_3$ to test the ICM hypothesis. \textbf{If ICM hypothesis is true, the $\hat{\beta_3}$ will be negative. $\hat{\beta_3}$ represents to what extent does intervener complexity grow slower in real trees compared to baseline trees.}
+
+We will use random structures baseline and random linear arrangements (RLAs) to test this hypothesis.
+
+\subsection{Results}
+
+\subsubsection{Random structures baseline}
+
+1. Load the data
+
+```{r echo=FALSE,warning=FALSE,message=FALSE}
+Data <- read.table('Data/Random_structures.csv',sep = '\t',header = T)
+Data.m <- Data %>% group_by(lang,dtype,sent_id,length,avg_arity,max_arity,projD) %>% summarise(avgHD=mean(HD),avgDD=mean(dd))
+Data.m <- as.data.frame(Data.m)
+Data.m$length <- scale(Data.m$length)
+head(Data.m)
+```
+
+2. Fit the linear mixed-effects model
+
+```{r message=FALSE,warning=FALSE}
+m1 <- lmer(avgHD~length*dtype+(length*dtype|lang),data=Data.m,control=lmerControl(optimizer="bobyqa",optCtrl=list(maxfun=100000)))
+summary(m1)
+summary(m1)$coefficients
+coef(m1)$lang
+```
+
+The negative sign of interaction effect coefficient, $\hat{\beta_3}$ suggests that intervener complexity is minimized in real trees against random structure trees.
+
+3. Plot the regressions 
+
+```{r echo=FALSE}
+save(m1,file='Models/RSB_lmer.Rda')
+load('Models/RSB_lmer.Rda')
+predicted <- predict(m1,re.form=NA)
+Data.m$predicted <- predicted
+
+newdat <- expand.grid(length=sort(unique(Data.m$length)),dtype=c("random","real"), avgHD = 0)
+newdat$avgHD <- predict(m1,newdat,re.form=NA)
+
+mm <- model.matrix(terms(m1),newdat)
+pvar1 <- diag(mm %*% tcrossprod(vcov(m1),mm))
+tvar1 <- pvar1+VarCorr(m1)$lang[1]
+
+newdat$CI.upper <- newdat$avgHD+(1.96*sqrt(pvar1))
+newdat$CI.lower <- newdat$avgHD-(1.96*sqrt(pvar1))
+
+newdat$dtype <- ifelse(newdat$dtype=='real','Real','Random baseline')
+newdat$length <- rep(2:11,2)
+
+baseline <- ggplot(newdat,aes(x=length,y=avgHD,group=dtype,fill=dtype))
+baseline+geom_line(aes(colour=dtype),size=1.2)+theme_bw()+geom_ribbon(aes(ymin=CI.lower,ymax=CI.upper),alpha=0.15)+ylab('Intervener Complexity')+xlab('Sentence length')+theme(legend.title = element_blank())+scale_color_manual(values=c("#808080","#e9967a"))+scale_fill_manual(values=c("#808080","#e9967a"))
+
+newdat.RSB <- newdat
+newdat.RSB$baseline <- rep('RSB',length(newdat$length))
+write.csv(newdat.RSB,'Models/predicted_RSB_lmer_IC.csv')
+```
+
+\subsubsection{Random linear arrangements (RLAs)}
+
+1. Load the data
+
+```{r echo=FALSE,warning=FALSE,message=FALSE}
+Data <- read.table('Data/RLAs.csv',sep = '\t',header = T)
+Data.m <- Data %>% group_by(lang,dtype,sent_id,length,avg_arity,max_arity,projD) %>% summarise(avgHD=mean(HD),avgDD=mean(dd))
+Data.m <- as.data.frame(Data.m)
+head(Data.m)
+Data.m$length <- scale(Data.m$length)
+```
+
+2. Fit the model
+
+```{r message=FALSE,warning=FALSE}
+m1 <- lmer(avgHD~length*dtype+(length*dtype|lang),data=Data.m,control=lmerControl(optimizer="bobyqa",optCtrl=list(maxfun=100000)))
+summary(m1)
+summary(m1)$coefficients
+coef(m1)$lang
+```
+
+The negative sign of interaction effect coefficient, $\hat{\beta_3}$ suggests that intervener complexity is minimized in real trees against their random linear arrangements.
+
+3. Plot the fitted regressions
+
+```{r setup, echo=FALSE}
+save(m1,file='Models/RLA_lmer.Rda')
+load('Models/RLA_lmer.Rda')
+
+predicted <- predict(m1,re.form=NA)
+Data.m$predicted <- predicted
+
+newdat <- expand.grid(length=sort(unique(Data.m$length)),dtype=c("random","real"), avgHD = 0)
+newdat$avgHD <- predict(m1,newdat,re.form=NA)
+
+mm <- model.matrix(terms(m1),newdat)
+pvar1 <- diag(mm %*% tcrossprod(vcov(m1),mm))
+tvar1 <- pvar1+VarCorr(m1)$lang[1]
+
+newdat$CI.upper <- newdat$avgHD+(1.96*sqrt(pvar1))
+newdat$CI.lower <- newdat$avgHD-(1.96*sqrt(pvar1))
+
+newdat$dtype <- ifelse(newdat$dtype=='real','Real','Random baseline')
+newdat$length <- rep(3:11,2)
+baseline <- ggplot(newdat,aes(x=length,y=avgHD,group=dtype,fill=dtype))
+baseline+geom_line(aes(colour=dtype),size=1.2)+theme_bw()+geom_ribbon(aes(ymin=CI.lower,ymax=CI.upper),alpha=0.15)+ylab('Intervener Complexity')+xlab('Sentence length')+theme(legend.title = element_blank())+scale_color_manual(values=c("#808080","#e9967a"))+scale_fill_manual(values=c("#808080","#e9967a"))
+
+newdat.RLA <- newdat
+newdat.RLA$baseline <- rep('RLA',length(newdat$length))
+write.csv(newdat.RLA,'Models/predicted_RLA_lmer.csv')
+```
+
+\subsubsection{Plot random structures and RLAs against real trees}
+
+```{r message=FALSE, warning=FALSE, echo=FALSE}
+all.pred <- rbind(newdat.RSB,newdat.RLA)
+all.pred$baseline <- factor(all.pred$baseline,levels=c('RSB','RLA'))
+all.pred$baseline <- ifelse(as.character(all.pred$baseline)=='RSB','Random structures','RLAs')
+
+all.pred$dtype <- ifelse(as.character(all.pred$dtype)=='Real','Real language trees','Random baseline trees')
+
+all.pred <- all.pred[!(as.character(all.pred$baseline)=='RLAs'&as.character(all.pred$dtype)=='Real language trees'),]
+
+
+all.pred$baseline <- ifelse(as.character(all.pred$dtype)=='Real language trees','Real language trees',all.pred$baseline)
+
+all.pred$baseline <- factor(all.pred$baseline,levels = c('Real language trees','Random structures','RLAs'))
+
+baseline <- ggplot(subset(all.pred,length>2),aes(x=length,y=avgHD,group=baseline,fill=baseline))
+baseline+geom_line(aes(colour=baseline),size=1.1)+theme_bw()+geom_ribbon(aes(ymin=CI.lower,ymax=CI.upper),alpha=0.15)+ylab('Intervener Complexity')+xlab('Sentence length')+theme(legend.title = element_blank())+scale_color_manual(values=c("#808080","#e9967a","#4682b4"))+scale_fill_manual(values=c("#808080","#e9967a","#4682b4"))
+```
+
+\section{Test the ICM as an Independent Constraint Hypothesis}
+
+\subsection{Null hypothesis}
+
+Intervener complexity grows at the same rate in real language trees and baseline trees matched in dependency length distribution with the real trees. 
+
+\subsection{ICM as an Independent Constraint hypothesis}
+
+Intervener complexity grows slower in real language trees compared to baseline trees matched in dependency length distribution.
+
+\subsection{Model}
+
+Let, $IC_{ij}$ be the (average) intervener complexity for sentence $i$ in language $j$. $R_{ij}$ be the dummy variable encoding whether the sentence is from real language or random baseline, $S_{ij}$ be the $i^{th}$ sentence of language $j$. $u_{0j}$, $u_{1j}$, $u_{2j}$, and $u_{3j}$ are random intercept and slope adjustments for language $j$. $\beta_0$, $\beta_1$, $\beta_2$ and $\beta_3$ are the parameters associated with intercept, effect of sentence length, effect of real/random variable and interaction effect respectively. 
+
+
+\begin{equation}
+\label{eq:reg2}
+IC_{ij} = (\beta_0 + u_{0j}) + (\beta_1 + u_{1j}) S_{ij} + (\beta_2 + u_{2j}) R_{ij} + (\beta_3 + u_{3j}) S_{ij} * R_{ij}
+\end{equation}
+
+We check the estimate of interaction coefficient to $\beta_3$ to test the ICM as an Independent Constraint hypothesis. \textbf{If intervener complexity is minimized independent of constraint on dependency lengths, the $\hat{\beta_3}$ will be negative. $\hat{\beta_3}$ represents to what extent does intervener complexity grow slower in real trees compared to baseline trees matched in dependency lengths (DL).}
+
+We will use DL-matched random structures and DL-matched RLAs as baselines to test this hypothesis.
+
+\subsection{Results}
+
+\subsubsection{DL-matched random structures}
+
+1. Load the data
+
+```{r echo=FALSE,warning=FALSE,message=FALSE}
+Data <- read.table('Data/DL-matched-random-structures.csv',sep = '\t',header = TRUE)
+Data <- subset(Data,lang!='/tr'|sent_id!='3200')
+bugs <- subset(Data,HD>dd)
+Data.m <- Data %>% group_by(lang,dtype,sent_id,length,avg_arity,max_arity,projD) %>% summarise(avgHD=mean(HD),avgDD=mean(dd))
+Data.m <- as.data.frame(Data.m)
+head(Data.m)
+Data.m$length <- scale(Data.m$length)
+```
+
+2. Fit the model
+
+```{r message=FALSE,warning=FALSE}
+m1 <- lmer(avgHD~length*dtype+(length*dtype|lang),data=Data.m,control=lmerControl(optimizer="bobyqa",optCtrl=list(maxfun=100000)))
+summary(m1)
+summary(m1)$coefficients
+coef(m1)$lang
+```
+
+The negative sign of interaction effect coefficient, $\hat{\beta_3}$ suggests that intervener complexity is minimized in real trees against the baseline trees matched for dependency length distribution. Thus, intervener complexity minimization does not arise as a consequence of constraint on dependency lengths in natural languages.
+
+3. Plot the fitted regressions
+
+```{r echo=FALSE}
+save(m1,file='Models/DL-matched_RSB_lmer.Rda')
+load('Models/DL-matched_RSB_lmer.Rda')
+predicted <- predict(m1,re.form=NA)
+Data.m$predicted <- predicted
+
+newdat <- expand.grid(length=sort(unique(Data.m$length)),dtype=c("random","real"), avgHD = 0)
+newdat$avgHD <- predict(m1,newdat,re.form=NA)
+
+mm <- model.matrix(terms(m1),newdat)
+pvar1 <- diag(mm %*% tcrossprod(vcov(m1),mm))
+tvar1 <- pvar1+VarCorr(m1)$lang[1]
+
+newdat$CI.upper <- newdat$avgHD+(1.96*sqrt(pvar1))
+newdat$CI.lower <- newdat$avgHD-(1.96*sqrt(pvar1))
+
+newdat$dtype <- ifelse(newdat$dtype=='real','Real','Random baseline')
+newdat$length <- rep(2:11,2)
+
+baseline <- ggplot(newdat,aes(x=length,y=avgHD,group=dtype,fill=dtype))
+baseline+geom_line(aes(colour=dtype),size=1.2)+theme_bw()+geom_ribbon(aes(ymin=CI.lower,ymax=CI.upper),alpha=0.15)+ylab('Intervener Complexity')+xlab('Sentence length')+theme(legend.title = element_blank())+scale_color_manual(values=c("#808080","#e9967a"))+scale_fill_manual(values=c("#808080","#e9967a"))
+
+newdat.dl_RSB <- newdat
+newdat.dl_RSB$baseline <- rep('DL-matched RSB',length(newdat$length))
+write.csv(newdat.dl_RSB,'Models/predicted_DL_matched_RSB_lmer_IC.csv')
+```
+
+
+\subsubsection{DL-matched RLAs}
+
+1. Load the data
+
+```{r echo=FALSE,warning=FALSE,message=FALSE}
+Data <- read.table('Data/DL-matched-RLAs.csv',sep = '\t',header = T)
+Data.m <- Data %>% group_by(lang,dtype,sent_id,length,avg_arity,max_arity,projD) %>% summarise(avgHD=mean(HD),avgDD=mean(dd))
+Data.m <- as.data.frame(Data.m)
+head(Data.m)
+Data.m$length <- scale(Data.m$length)
+```
+
+2. Fit the model
+
+```{r message=FALSE,warning=FALSE}
+m1 <- lmer(avgHD~length*dtype+(length*dtype|lang),data=Data.m,control=lmerControl(optimizer="bobyqa",optCtrl=list(maxfun=100000)))
+summary(m1)
+summary(m1)$coefficients
+coef(m1)$lang
+```
+
+
+The negative sign of interaction effect coefficient, $\hat{\beta_3}$ suggests that intervener complexity is minimized in real trees against the baseline trees matched for dependency length distribution and topological properties like arity, depth etc. Thus, intervener complexity minimization does not arise as a consequence of constraint on dependency lengths and topological structure in natural languages trees.
+
+3. Plot the fitted regression
+
+```{r echo=FALSE}
+save(m1,file='Models/DL-matched_RLA_lmer.Rda')
+load('Models/DL-matched_RLA_lmer.Rda')
+
+predicted <- predict(m1,re.form=NA)
+Data.m$predicted <- predicted
+
+str(unique(Data.m$length))
+newdat <- expand.grid(length=sort(unique(Data.m$length)),dtype=c("random","real"), avgHD = 0)
+newdat$avgHD <- predict(m1,newdat,re.form=NA)
+
+mm <- model.matrix(terms(m1),newdat)
+pvar1 <- diag(mm %*% tcrossprod(vcov(m1),mm))
+tvar1 <- pvar1+VarCorr(m1)$lang[1]
+
+newdat$CI.upper <- newdat$avgHD+(1.96*sqrt(pvar1))
+newdat$CI.lower <- newdat$avgHD-(1.96*sqrt(pvar1))
+
+newdat$dtype <- ifelse(newdat$dtype=='real','Real','Random baseline')
+newdat$length <- rep(3:11,2)
+baseline <- ggplot(newdat,aes(x=length,y=avgHD,group=dtype,fill=dtype))
+baseline+geom_line(aes(colour=dtype),size=1.2)+theme_bw()+geom_ribbon(aes(ymin=CI.lower,ymax=CI.upper),alpha=0.15)+ylab('Intervener Complexity')+xlab('Sentence length')+theme(legend.title = element_blank())+scale_color_manual(values=c("#808080","#e9967a"))+scale_fill_manual(values=c("#808080","#e9967a"))
+
+newdat.dl_RLA <- newdat
+newdat.dl_RLA$baseline <- rep('DL-matched RLA',length(newdat$length))
+write.csv(newdat.dl_RLA,'Models/predicted_DL_matched_RLA_lmer.csv')
+```
+
+\subsubsection{Plot DL-matched random structures and DL-matched RLAs against real trees}
+
+```{r message=FALSE, warning=FALSE, echo=FALSE}
+all.pred <- rbind(newdat.dl_RSB,newdat.dl_RLA)
+all.pred$baseline <- factor(all.pred$baseline,levels=c('DL-matched RSB','DL-matched RLA'))
+all.pred$baseline <- ifelse(as.character(all.pred$baseline)=='DL-matched RSB','DL-matched random structures','DL-matched RLAs')
+
+all.pred$dtype <- ifelse(as.character(all.pred$dtype)=='Real','Real language trees','Random baseline trees')
+
+all.pred <- all.pred[!(as.character(all.pred$baseline)=='DL-matched random structures'&as.character(all.pred$dtype)=='Real language trees'),]
+
+all.pred$baseline <- ifelse(as.character(all.pred$dtype)=='Real language trees','Real language trees',all.pred$baseline)
+
+all.pred$baseline <- factor(all.pred$baseline,levels = c('Real language trees','DL-matched random structures','DL-matched RLAs'))
+
+baseline <- ggplot(subset(all.pred,length>2),aes(x=length,y=avgHD,group=baseline,fill=baseline))
+baseline+geom_line(aes(colour=baseline),size=1.1)+theme_bw()+geom_ribbon(aes(ymin=CI.lower,ymax=CI.upper),alpha=0.15)+ylab('Intervener Complexity')+xlab('Sentence length')+theme(legend.title = element_blank())+scale_color_manual(values=c("#808080","#e9967a","#4682b4"))+scale_fill_manual(values=c("#808080","#e9967a","#4682b4"))
+```
+
+
+\section{Test Dependency Length Minimization (DLM) as an Independent Constraint Hypothesis}
+
+Whether dependency length is minimized in natural languages independent of constraint on intervener complexity? 
+
+\subsection{Null hypothesis}
+
+Dependency length grows at the same rate in real language trees and baseline trees matched in intervener complexity (IC) distribution with the real trees. 
+
+\subsection{DLM as an Independent Constraint hypothesis}
+
+Dependency length grows slower in real language trees compared to baseline trees matched in intervener complexity distribution.
+
+\subsection{Model}
+
+Let, $DL_{ij}$ be the (average) dependency length for sentence $i$ in language $j$. $R_{ij}$ be the dummy variable encoding whether the sentence is from real language or random baseline, $S_{ij}$ be the $i^th$ sentence of language $j$. $u_{0j}$, $u_{1j}$, $u_{2j}$, and $u_{3j}$ are random intercept and slope adjustments for language $j$. $\beta_0$, $\beta_1$, $\beta_2$ and $\beta_3$ are the parameters associated with intercept, effect of sentence length, effect of real/random variable and interaction effect respectively. 
+
+\begin{equation}
+\label{eq:reg3}
+DL_{ij} = (\beta_0 + u_{0j}) + (\beta_1 + u_{1j}) S_{ij} + (\beta_2 + u_{2j}) R_{ij} + (\beta_3 + u_{3j}) S_{ij} * R_{ij}
+\end{equation}
+
+We check the estimate of interaction coefficient to $\beta_3$ to test the DLM as an Independent Constraint hypothesis. \textbf{If dependency length is minimized independent of constraint on intervener complexity, the $\hat{\beta_3}$ will be negative. $\hat{\beta_3}$ represents to what extent does dependency length grow slower in real trees compared to baseline trees matched in intervener complexity.}
+
+We will use IC-matched random structures and IC-matched RLAs as baselines to test this hypothesis.
+
+\subsection{Results}
+
+\subsubsection{IC-matched random structures}
+
+1. Load the data
+
+```{r echo=FALSE,warning=FALSE,message=FALSE}
+Data <- read.table('Data/IC-matched-random-structures.csv',sep = '\t',header = TRUE)
+Data.m <- Data %>% group_by(lang,dtype,sent_id,length,avg_arity,max_arity,projD) %>% summarise(avgHD=mean(HD),avgDD=mean(dd))
+Data.m <- as.data.frame(Data.m)
+head(Data.m)
+Data.m$length <- scale(Data.m$length)
+```
+
+2. Fit the model
+
+```{r message=FALSE,warning=FALSE}
+m1 <- lmer(avgDD~length*dtype+(length*dtype|lang),data=Data.m,control=lmerControl(optimizer="bobyqa",optCtrl=list(maxfun=100000)))
+summary(m1)
+summary(m1)$coefficients
+coef(m1)$lang
+```
+
+The negative sign of interaction effect coefficient, $\hat{\beta_3}$ suggests that dependency length is minimized in real trees against the baseline trees matched for intervener complexity distribution alone. Thus, dependency length minimization does not arise as a consequence of constraint on intervener complexity alone.
+
+3. Plot fitted regression
+
+```{r echo=FALSE}
+save(m1,file='Models/IC-matched_RSB_lmer.Rda')
+load('Models/IC-matched_RSB_lmer.Rda')
+predicted <- predict(m1,re.form=NA)
+Data.m$predicted <- predicted
+
+newdat <- expand.grid(length=sort(unique(Data.m$length)),dtype=c("random","real"), avgDD = 0)
+newdat$avgDD <- predict(m1,newdat,re.form=NA)
+
+mm <- model.matrix(terms(m1),newdat)
+pvar1 <- diag(mm %*% tcrossprod(vcov(m1),mm))
+tvar1 <- pvar1+VarCorr(m1)$lang[1]
+
+newdat$CI.upper <- newdat$avgDD+(1.96*sqrt(pvar1))
+newdat$CI.lower <- newdat$avgDD-(1.96*sqrt(pvar1))
+
+newdat$dtype <- ifelse(newdat$dtype=='real','Real','Random baseline')
+newdat$length <- rep(2:11,2)
+
+baseline <- ggplot(newdat,aes(x=length,y=avgDD,group=dtype,fill=dtype))
+baseline+geom_line(aes(colour=dtype),size=1.2)+theme_bw()+geom_ribbon(aes(ymin=CI.lower,ymax=CI.upper),alpha=0.15)+ylab('Dependency length')+xlab('Sentence length')+theme(legend.title = element_blank())+scale_color_manual(values=c("#808080","#e9967a"))+scale_fill_manual(values=c("#808080","#e9967a"))
+
+newdat.ic_RSB <- newdat
+newdat.ic_RSB$baseline <- rep('IC-matched RSB',length(newdat$length))
+write.csv(newdat.ic_RSB,'Models/predicted_IC_matched_RSB_lmer.csv')
+```
+
+\subsubsection{IC-matched RLAs}
+
+1. Load the data
+
+```{r echo=FALSE,warning=FALSE,message=FALSE}
+Data <- read.table('Data/IC-matched-RLAs.csv',sep = '\t',header = T)
+Data.m <- Data %>% group_by(lang,dtype,sent_id,length,avg_arity,max_arity,projD) %>% summarise(avgHD=mean(HD),avgDD=mean(dd))
+Data.m <- as.data.frame(Data.m)
+head(Data.m)
+Data.m$length <- scale(Data.m$length)
+```
+
+2. Fit the model
+
+```{r message=FALSE,warning=FALSE}
+m1 <- lmer(avgDD~length*dtype+(length*dtype|lang),data=Data.m,control=lmerControl(optimizer="bobyqa",optCtrl=list(maxfun=100000)))
+summary(m1)
+summary(m1)$coefficients
+coef(m1)$lang
+```
+
+The positive sign of interaction effect coefficient, $\hat{\beta_3}$ suggests that dependency length is \textbf{not} minimized in real trees against the baseline trees matched in intervener complexity and topological structure with the real trees. Thus, dependency length minimization seems to arise as a consequence of constraint on intervener complexity and topological properties (like arity) of natural language trees.
+
+3. Plot the fitted regression
+
+```{r echo=FALSE}
+save(m1,file='Models/IC-matched_RLA_lmer.Rda')
+load('Models/IC-matched_RLA_lmer.Rda')
+
+predicted <- predict(m1,re.form=NA)
+Data.m$predicted <- predicted
+
+newdat <- expand.grid(length=sort(unique(Data.m$length)),dtype=c("random","real"), avgDD = 0)
+newdat$avgDD <- predict(m1,newdat,re.form=NA)
+
+mm <- model.matrix(terms(m1),newdat)
+pvar1 <- diag(mm %*% tcrossprod(vcov(m1),mm))
+tvar1 <- pvar1+VarCorr(m1)$lang[1]
+
+newdat$CI.upper <- newdat$avgDD+(1.96*sqrt(pvar1))
+newdat$CI.lower <- newdat$avgDD-(1.96*sqrt(pvar1))
+
+newdat$dtype <- ifelse(newdat$dtype=='real','Real','Random baseline')
+newdat$length <- rep(3:11,2)
+baseline <- ggplot(newdat,aes(x=length,y=avgDD,group=dtype,fill=dtype))
+baseline+geom_line(aes(colour=dtype),size=1.2)+theme_bw()+geom_ribbon(aes(ymin=CI.lower,ymax=CI.upper),alpha=0.15)+ylab('Dependency length')+xlab('Sentence length')+theme(legend.title = element_blank())+scale_color_manual(values=c("#808080","#e9967a"))+scale_fill_manual(values=c("#808080","#e9967a"))
+
+newdat.ic_RLA <- newdat
+newdat.ic_RLA$baseline <- rep('IC-matched RLA',length(newdat$length))
+write.csv(newdat.ic_RLA,'Models/predicted_IC_matched_RLA_lmer.csv')
+```
+
+
+\subsubsection{Plot IC-matched random structres and IC-matched RLAs against real trees}
+
+```{r message=FALSE, warning=FALSE, echo=FALSE}
+all.pred <- rbind(newdat.ic_RSB,newdat.ic_RLA)
+all.pred$baseline <- factor(all.pred$baseline,levels=c('IC-matched RSB','IC-matched RLA'))
+all.pred$baseline <- ifelse(as.character(all.pred$baseline)=='IC-matched RSB','IC-matched random structures','IC-matched RLAs')
+
+all.pred$dtype <- ifelse(as.character(all.pred$dtype)=='Real','Real language trees','Random baseline trees')
+
+all.pred <- all.pred[!(as.character(all.pred$baseline)=='IC-matched random structures'&as.character(all.pred$dtype)=='Real language trees'),]
+
+all.pred$baseline <- ifelse(as.character(all.pred$dtype)=='Real language trees','Real language trees',all.pred$baseline)
+
+all.pred$baseline <- factor(all.pred$baseline,levels = c('Real language trees','IC-matched random structures','IC-matched RLAs'))
+
+baseline <- ggplot(subset(all.pred,length>2),aes(x=length,y=avgDD,group=baseline,fill=baseline))
+baseline+geom_line(aes(colour=baseline),size=1.1)+theme_bw()+geom_ribbon(aes(ymin=CI.lower,ymax=CI.upper),alpha=0.15)+ylab('Dependency length')+xlab('Sentence length')+theme(legend.title = element_blank())+scale_color_manual(values=c("#808080","#e9967a","#4682b4"))+scale_fill_manual(values=c("#808080","#e9967a","#4682b4"))
+```
